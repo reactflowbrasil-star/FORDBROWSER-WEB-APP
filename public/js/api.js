@@ -27,6 +27,7 @@
     hot: () => get('/api/hot'),
     topic: (id) => get('/api/topic', { topic_id: id }),
     detail: (id) => get('/api/detail', { vod_id: id }),
+    trailer: (title, year) => get('/api/trailer', { title, year }),
     clear: () => cache.clear(),
   };
 })();

@@ -13,13 +13,8 @@
     open: false, vod: null, info: null, episodes: [], episode: 1,
     hls: null, hideTimer: null, nextTimer: null, speed: 1, brightness: 1,
     lastTap: 0, tapTimer: null, pressTimer: null, gestureStart: null,
-    nextShown: false
+    nextShown: false, trailerMode: false, trailerSeq: 0
   };
-
-  function streamFor(id, ep) {
-    const list = (window.Ford && window.Ford.DEMO_STREAMS) || ['https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'];
-    return list[(Number(id) + Number(ep || 1)) % list.length];
-  }
 
   function open(opts) {
     if (S.open) close(true);
@@ -118,14 +113,41 @@
     document.addEventListener('keydown', onKey);
   }
 
+  function stopVideo(v) {
+    if (!v) return;
+    try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {}
+  }
+
+  function removeTrailer() {
+    const stage = document.getElementById('p-stage');
+    if (!stage) return;
+    stage.classList.remove('trailer-mode');
+    stage.querySelectorAll('#p-trailer, .trailer-tag, .trailer-note, .trailer-link, .trailer-error').forEach((el) => el.remove());
+  }
+
+  function setLoading(on) {
+    const stage = document.getElementById('p-stage');
+    if (stage) stage.classList.toggle('loading', !!on);
+  }
+
+  async function fetchTrailer(title, year) {
+    if (!title || !window.API || !window.API.trailer) return null;
+    try { return await window.API.trailer(title, year); } catch (e) { return null; }
+  }
+
   function loadEpisode(ep, autoplay) {
     const v = document.getElementById('p-video');
     if (!v) return;
     S.episode = Number(ep) || 1;
+    S.trailerSeq += 1;
+    const seq = S.trailerSeq;
     S.nextShown = false;
     removeNextCard();
     if (S.hls) { try { S.hls.destroy(); } catch (e) {} S.hls = null; }
-    const src = streamFor(S.vod.id, S.episode);
+    stopVideo(v);
+    removeTrailer();
+    S.trailerMode = false;
+    setLoading(true);
     const epObj = S.episodes.find((e) => Number(e.ep) === Number(S.episode)) || S.episodes[0];
     const title = S.vod.name;
     const sub = S.episodes.length > 1 ? `Episódio ${S.episode}${epObj && epObj.title && String(epObj.title) !== String(S.episode) ? ' • ' + epObj.title : ''}` : (S.vod.year || 'Filme');
@@ -134,40 +156,68 @@
     if (s) s.textContent = sub;
     const nextBtn = document.getElementById('p-next-btn');
     if (nextBtn) nextBtn.style.opacity = hasNext() ? '1' : '.35';
-    const prog = window.Ford.getProgress(S.vod.id, S.episode);
-    if (window.Hls && window.Hls.isSupported() && /\.m3u8($|\?)/.test(src)) {
-      const hls = new window.Hls({ enableWorker: true, lowLatencyMode: false, backBufferLength: 90 });
-      S.hls = hls;
-      hls.loadSource(src);
-      hls.attachMedia(v);
-      hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-        if (prog && prog.time > 5) v.currentTime = prog.time;
-        if (autoplay !== false) v.play().catch(() => {});
-        updateQualityLabel();
-      });
-      hls.on(window.Hls.Events.LEVEL_SWITCHED, updateQualityLabel);
-      hls.on(window.Hls.Events.ERROR, (evt, data) => {
-        if (data && data.fatal) {
-          if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) { try { hls.startLoad(); return; } catch (e) {} }
-          if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); return; } catch (e) {} }
-          onVideoError();
-        }
-      });
-    } else {
-      v.src = src;
-      v.addEventListener('loadedmetadata', () => {
-        if (prog && prog.time > 5) v.currentTime = prog.time;
-        if (autoplay !== false) v.play().catch(() => {});
-      }, { once: true });
-    }
+    fetchTrailer(title, S.vod.year || '').then((data) => {
+      if (!S.open || seq !== S.trailerSeq) return;
+      if (data && data.video_id) renderTrailer(data, sub);
+      else startFallback(title);
+    });
     updatePlayIcon();
     updateTime();
     updateSpeedLabel();
   }
 
+  function renderTrailer(data, sub) {
+    const stage = document.getElementById('p-stage');
+    const v = document.getElementById('p-video');
+    if (!stage) return;
+    if (v) { stopVideo(v); v.style.display = 'none'; }
+    removeTrailer();
+    const frame = document.createElement('iframe');
+    frame.id = 'p-trailer';
+    frame.className = 'player-trailer';
+    frame.src = data.embed_url || `https://www.youtube.com/embed/${encodeURIComponent(data.video_id)}?autoplay=0&rel=0&modestbranding=1&playsinline=1&hl=pt-BR`;
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.setAttribute('allowfullscreen', '');
+    stage.appendChild(frame);
+    const tag = document.createElement('div');
+    tag.className = 'trailer-tag';
+    tag.textContent = 'TRAILER OFICIAL';
+    stage.appendChild(tag);
+    const note = document.createElement('div');
+    note.className = 'trailer-note';
+    note.textContent = 'Conteúdo completo no app FordBrowser';
+    stage.appendChild(note);
+    const link = document.createElement('div');
+    link.className = 'trailer-link';
+    link.innerHTML = `<a href="${esc(data.watch_url || '#')}" target="_blank" rel="noopener">Abrir no YouTube</a>`;
+    stage.appendChild(link);
+    stage.classList.add('trailer-mode');
+    S.trailerMode = true;
+    setLoading(false);
+    const s = document.getElementById('p-sub');
+    if (s) s.textContent = `Trailer oficial • ${sub}`;
+  }
+
+  function startFallback(title) {
+    const stage = document.getElementById('p-stage');
+    const v = document.getElementById('p-video');
+    if (!stage) return;
+    if (v) { stopVideo(v); v.style.display = 'none'; }
+    removeTrailer();
+    setLoading(false);
+    S.trailerMode = true;
+    stage.classList.add('trailer-mode');
+    const box = document.createElement('div');
+    box.className = 'trailer-error';
+    box.innerHTML = `<b>Trailer indisponível agora</b><span>Não foi possível carregar o vídeo deste título.</span><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(title + ' trailer oficial')}" target="_blank" rel="noopener">Buscar no YouTube</a>`;
+    stage.appendChild(box);
+    const s = document.getElementById('p-sub');
+    if (s) s.textContent = 'Trailer indisponível';
+  }
+
   function onTime() {
     const v = document.getElementById('p-video');
-    if (!v) return;
+    if (!v || S.trailerMode) return;
     const cur = document.getElementById('p-cur'), dur = document.getElementById('p-dur');
     const played = document.getElementById('p-played'), buffered = document.getElementById('p-buffered'), knob = document.getElementById('p-knob');
     const d = v.duration || 0;
@@ -186,7 +236,7 @@
 
   function updatePlayIcon() {
     const v = document.getElementById('p-video');
-    if (!v) return;
+    if (!v || S.trailerMode) return;
     const big = document.getElementById('p-play-big');
     const small = document.getElementById('p-play-small');
     const paused = v.paused;
@@ -195,12 +245,12 @@
   }
   function togglePlay() {
     const v = document.getElementById('p-video');
-    if (!v) return;
+    if (!v || S.trailerMode) return;
     if (v.paused) v.play().catch(() => {}); else v.pause();
   }
   function seekBy(n) {
     const v = document.getElementById('p-video');
-    if (!v) return;
+    if (!v || S.trailerMode) return;
     v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + n));
     updateTime();
     showGesture((n > 0 ? '+' : '') + n + 's', n > 0 ? 'forward' : 'rewind');
@@ -212,7 +262,7 @@
   }
   function hideControls() {
     const v = document.getElementById('p-video');
-    if (v && v.paused) return;
+    if (S.trailerMode || (v && v.paused)) return;
     ['p-top', 'p-center', 'p-bottom'].forEach((id) => { const el = document.getElementById(id); if (el) el.classList.add('hide'); });
   }
   function toggleControls() {
@@ -235,7 +285,7 @@
 
   /* ---------- gestures ---------- */
   function onTouchStart(e) {
-    if (e.target.closest('button, .seek')) return;
+    if (S.trailerMode || e.target.closest('button, .seek')) return;
     const t = e.touches[0];
     S.gestureStart = { x: t.clientX, y: t.clientY, time: Date.now(), side: t.clientX < window.innerWidth / 2 ? 'left' : 'right', moved: false };
     clearTimeout(S.pressTimer);
@@ -312,7 +362,7 @@
     }
   }
   function showNext() {
-    if (S.nextShown || !hasNext()) return;
+    if (S.trailerMode || S.nextShown || !hasNext()) return;
     S.nextShown = true;
     const i = currentIndex();
     const next = S.episodes[i + 1];
@@ -419,7 +469,7 @@
   }
   function saveProgress() {
     const v = document.getElementById('p-video');
-    if (!v || !S.vod) return;
+    if (!v || !S.vod || S.trailerMode) return;
     if (v.currentTime > 2) {
       window.Ford.setProgress(S.vod.id, S.episode, v.currentTime, v.duration || 0);
       window.Ford.pushHistory(S.vod, S.episode, v.currentTime, v.duration || 0);
@@ -429,10 +479,12 @@
     if (!S.open) return;
     closePlayerSheet();
     saveProgress();
+    S.trailerSeq += 1;
+    S.trailerMode = false;
     clearTimeout(S.hideTimer); clearTimeout(S.nextTimer); clearTimeout(S.tapTimer); clearTimeout(S.pressTimer);
     if (S.hls) { try { S.hls.destroy(); } catch (e) {} S.hls = null; }
-    const v = document.getElementById('p-video');
-    if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
+    stopVideo(document.getElementById('p-video'));
+    removeTrailer();
     root.innerHTML = '';
     document.body.style.overflow = '';
     S.open = false;

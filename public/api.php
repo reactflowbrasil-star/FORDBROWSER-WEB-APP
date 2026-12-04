@@ -144,6 +144,69 @@ function local_search(string $keyword, int $typePid): array
     return array_slice($results, 0, 60);
 }
 
+function fetch_trailer(string $title, string $year): array
+{
+    $query = trim($title . ' trailer oficial' . ($year !== '' ? ' ' . $year : ''));
+    $url = 'https://www.youtube.com/results?' . http_build_query([
+        'search_query' => $query,
+        'hl' => 'pt',
+        'gl' => 'BR',
+    ]);
+    $userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 25,
+            CURLOPT_ENCODING => '',
+            CURLOPT_USERAGENT => $userAgent,
+            CURLOPT_HTTPHEADER => [
+                'Accept-Language: pt-BR,pt;q=0.9,en;q=0.8',
+            ],
+        ]);
+        $html = curl_exec($ch);
+        $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+        if (!is_string($html) || $status >= 400) {
+            throw new RuntimeException($error ?: 'youtube HTTP ' . $status);
+        }
+    } else {
+        $context = stream_context_create([
+            'http' => [
+                'method' => 'GET',
+                'timeout' => 25,
+                'header' => "User-Agent: {$userAgent}\r\nAccept-Language: pt-BR,pt;q=0.9,en;q=0.8\r\n",
+            ],
+        ]);
+        $html = @file_get_contents($url, false, $context);
+        if (!is_string($html)) {
+            throw new RuntimeException('youtube request failed');
+        }
+    }
+    if (!preg_match_all('/"videoId":"([A-Za-z0-9_-]{11})"/', $html, $matches) || !$matches[1]) {
+        throw new RuntimeException('trailer not found');
+    }
+    $videoId = $matches[1][0];
+    $videoTitle = $query;
+    if (preg_match('/"title":\{"runs":\[\{"text":"((?:\\\\.|[^"\\\\])*)"/', $html, $titleMatch)) {
+        $decoded = json_decode('"' . $titleMatch[1] . '"', true);
+        if (is_string($decoded) && $decoded !== '') {
+            $videoTitle = $decoded;
+        }
+    }
+    return [
+        'video_id' => $videoId,
+        'title' => $videoTitle,
+        'query' => $query,
+        'embed_url' => 'https://www.youtube.com/embed/' . $videoId . '?autoplay=0&rel=0&modestbranding=1&playsinline=1&hl=pt-BR',
+        'watch_url' => 'https://www.youtube.com/watch?v=' . $videoId,
+        'thumbnail' => 'https://i.ytimg.com/vi/' . $videoId . '/hqdefault.jpg',
+    ];
+}
+
 $path = '/api/' . ltrim((string) ($_GET['__path'] ?? ''), '/');
 $query = $_GET;
 unset($query['__path']);
@@ -211,6 +274,19 @@ try {
                 respond(cached_json('topic:' . $topicId, static fn () => fetch_props('/topic', ['topic_id' => $topicId])));
             } catch (Throwable $e) {
                 respond(fallback('topic'));
+            }
+            break;
+
+        case '/api/trailer':
+            $title = trim((string) ($query['title'] ?? ''));
+            $year = trim((string) ($query['year'] ?? ''));
+            if ($title === '') {
+                respond(['error' => 'title required'], 400);
+            }
+            try {
+                respond(cached_json('trailer:' . $title . ':' . $year, static fn () => fetch_trailer($title, $year)));
+            } catch (Throwable $e) {
+                respond(['error' => 'trailer unavailable'], 502);
             }
             break;
 

@@ -426,6 +426,22 @@ svg.icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;s
 @keyframes ripple{from{opacity:.9;transform:scale(.6)}to{opacity:0;transform:scale(1.5)}}
 .player-gesture{position:absolute;inset:0;z-index:5;display:flex}
 .player-gesture .gz{flex:1}
+.player-trailer{position:absolute;inset:0;z-index:1;width:100%;height:100%;border:0;background:#000}
+.player-stage.trailer-mode video,
+.player-stage.trailer-mode .player-center,
+.player-stage.trailer-mode .player-bottom,
+.player-stage.trailer-mode .player-gesture{display:none}
+.player-stage.trailer-mode .player-top .pt-title,
+.player-stage.trailer-mode .player-top [data-player-settings]{display:none}
+.trailer-tag{position:absolute;top:72px;left:14px;z-index:7;background:var(--red);color:#fff;font-size:9px;font-weight:900;letter-spacing:.08em;padding:5px 8px;border-radius:5px}
+.trailer-note{position:absolute;top:98px;left:14px;z-index:7;color:#c3ccd8;font-size:9.5px;text-shadow:0 1px 6px #000}
+.trailer-link{position:absolute;top:12px;right:12px;z-index:9}
+.trailer-link a{display:block;color:#fff;font-size:10px;font-weight:800;text-decoration:none;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.14);padding:8px 11px;border-radius:8px;backdrop-filter:blur(10px);white-space:nowrap}
+.trailer-error{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;width:min(78%,300px);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:#c3ccd8;font-size:11px;padding:22px 18px;border-radius:14px;background:rgba(10,20,32,.86);border:1px solid rgba(255,255,255,.08)}
+.trailer-error b{color:#fff;font-size:14px}
+.trailer-error a{margin-top:4px;color:#fff;font-weight:800;text-decoration:none;background:var(--red);padding:9px 14px;border-radius:8px}
+.player-stage.loading:after{content:'Buscando trailer oficial…';position:absolute;inset:0;z-index:7;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;font-size:11px;letter-spacing:.03em;pointer-events:none;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.65}50%{opacity:1}}
 .gesture-toast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9;padding:8px 12px;border-radius:9px;background:rgba(0,0,0,.72);backdrop-filter:blur(8px);font-size:11px;font-weight:700;color:#fff;display:flex;align-items:center;gap:6px;opacity:0;transition:.2s;pointer-events:none}
 .gesture-toast.show{opacity:1}
 .gesture-toast .icon{width:15px;height:15px}

@@ -54,6 +54,46 @@ SNAPSHOTS = {
 }
 
 
+def fetch_trailer(title: str, year: str = "") -> dict:
+    query = f"{title} trailer oficial"
+    if year:
+        query += f" {year}"
+    url = "https://www.youtube.com/results?" + urllib.parse.urlencode(
+        {"search_query": query, "hl": "pt", "gl": "BR"}
+    )
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+            ),
+            "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=25) as resp:
+        html = resp.read().decode("utf-8", "replace")
+    ids = re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
+    if not ids:
+        raise ValueError("trailer not found")
+    match = re.search(r'"title":\{"runs":\[\{"text":"((?:\\.|[^"\\])*)"', html)
+    video_title = query
+    if match:
+        try:
+            video_title = json.loads(f'"{match.group(1)}"')
+        except ValueError:
+            video_title = match.group(1)
+    video_id = ids[0]
+    return {
+        "video_id": video_id,
+        "title": video_title,
+        "query": query,
+        "embed_url": f"https://www.youtube.com/embed/{video_id}?autoplay=0&rel=0&modestbranding=1&playsinline=1&hl=pt-BR",
+        "watch_url": f"https://www.youtube.com/watch?v={video_id}",
+        "thumbnail": f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
+    }
+
+
 def fetch_page_props(path: str, query: dict | None = None) -> dict:
     url = UPSTREAM + path
     if query:
@@ -244,6 +284,18 @@ class Handler(SimpleHTTPRequestHandler):
                 data = cached(key, lambda: fetch_page_props("/topic", {"topic_id": topic_id}))
             except Exception:
                 data = fallback("topic")
+            return self.send_json(data)
+
+        if path == "/api/trailer":
+            title = str(query.get("title") or "").strip()
+            year = str(query.get("year") or "").strip()
+            if not title:
+                return self.send_json({"error": "title required"}, 400)
+            key = f"trailer:{title}:{year}"
+            try:
+                data = cached(key, lambda: fetch_trailer(title, year))
+            except Exception:
+                return self.send_json({"error": "trailer unavailable"}, 502)
             return self.send_json(data)
 
         if path == "/api/detail":
