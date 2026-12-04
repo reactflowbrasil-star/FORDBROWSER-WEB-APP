@@ -278,8 +278,8 @@ try {
             break;
 
         case '/api/trailer':
-            $title = trim((string) ($query['title'] ?? ''));
-            $year = trim((string) ($query['year'] ?? ''));
+            $title = substr(trim((string) ($query['title'] ?? '')), 0, 120);
+            $year = preg_replace('/\D+/', '', (string) ($query['year'] ?? ''));
             if ($title === '') {
                 respond(['error' => 'title required'], 400);
             }

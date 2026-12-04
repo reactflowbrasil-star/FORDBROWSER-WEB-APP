@@ -287,8 +287,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(data)
 
         if path == "/api/trailer":
-            title = str(query.get("title") or "").strip()
-            year = str(query.get("year") or "").strip()
+            title = str(query.get("title") or "").strip()[:120]
+            year = re.sub(r"\D+", "", str(query.get("year") or ""))
             if not title:
                 return self.send_json({"error": "title required"}, 400)
             key = f"trailer:{title}:{year}"
