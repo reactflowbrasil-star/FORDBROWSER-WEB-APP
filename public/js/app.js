@@ -67,7 +67,7 @@
   /* ---------- data helpers ---------- */
   function normVod(v) {
     v = v || {};
-    const total = Math.max(1, num(v.vod_total || v.vod_serial || 1, 1));
+    const total = Math.max(1, (v.vod_collection && v.vod_collection.length) || Math.max(num(v.vod_total), num(v.vod_serial)) || 1);
     return {
       raw: v,
       id: num(v.id || v.vod_id),

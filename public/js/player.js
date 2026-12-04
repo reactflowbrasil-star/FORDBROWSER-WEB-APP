@@ -515,6 +515,10 @@
     setTimeout(() => m.remove(), 280);
   }
 
+  window.addEventListener('hashchange', () => {
+    if (S.open) close(true);
+  });
+
   document.addEventListener('click', (e) => {
     if (!S.open) return;
     const hit = (sel) => e.target.closest(sel);
